@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TradingAI</title>
+<script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg:#131722; --bg2:#1e222d; --bg3:#2a2e39; --border:#2a2e39;
+    --text:#d1d4dc; --text2:#787b86;
+    --green:#26a69a; --red:#ef5350;
+    --ema20:#f7941d; --ema50:#2962ff;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  body{
+    background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Trebuchet MS",sans-serif; font-size:12px;
+    overflow:hidden; height:100vh; display:grid; grid-template-rows:38px minmax(0,1fr) 34px 24px;
+  }
+
+  /* ── topbar ── */
+  #topbar{ height:38px; background:var(--bg2); border-bottom:1px solid var(--border); display:flex; align-items:center; padding:0 12px; gap:6px; user-select:none; position:relative; z-index:60; }
+  .logo{ font-size:13px; font-weight:700; color:#fff; letter-spacing:1px; margin-right:4px; }
+  .sep{ width:1px; height:20px; background:var(--border); margin:0 4px; }
+
+  /* symbol badge – clickable */
+  #sym-badge{
+    background:var(--bg3); border:1px solid var(--border); border-radius:4px;
+    padding:3px 10px; font-size:13px; font-weight:600; color:#fff;
+    cursor:pointer; display:flex; align-items:center; gap:6px;
+    transition: border-color .15s;
+  }
+  #sym-badge:hover{ border-color:#787b86; }
+  #sym-badge .arrow{ font-size:9px; color:var(--text2); }
+
+  /* ── search dropdown ── */
+  #search-box{
+    display:none; flex-direction:column;
+    position:absolute; top:42px; left:12px;
+    width:340px;
+    background:var(--bg2); border:1px solid var(--border);
+    border-radius:6px; box-shadow:0 8px 32px rgba(0,0,0,.6);
+    z-index:100; overflow:hidden;
+  }
+  #search-box.visible{ display:flex; }
+  #indicator-box{
+    display:none; position:absolute; top:42px; left:500px; width:220px;
+    background:var(--bg2); border:1px solid var(--border); border-radius:6px;
+    box-shadow:0 8px 32px rgba(0,0,0,.6); z-index:100; overflow:hidden;
+  }
+  #indicator-box.visible{ display:block; }
+  #indicator-search{ width:100%; padding:9px 12px; background:var(--bg3); border:none; border-bottom:1px solid var(--border); color:#fff; outline:none; }
+  .indicator-item{ display:flex; justify-content:space-between; align-items:center; padding:9px 12px; border-bottom:1px solid rgba(255,255,255,.04); cursor:pointer; }
+  .indicator-item:hover{ background:var(--bg3); }
+  .indicator-item.on{ color:var(--green); }
+
+  #search-input{
+    width:100%; padding:10px 14px;
+    background:var(--bg3); border:none; border-bottom:1px solid var(--border);
+    color:#fff; font-size:13px; outline:none;
+  }
+  #search-input::placeholder{ color:var(--text2); }
+
+  #search-results{ max-height:280px; overflow-y:auto; }
+  #search-results::-webkit-scrollbar{ width:4px; }
+  #search-results::-webkit-scrollbar-thumb{ background:var(--bg3); border-radius:2px; }
+
+  .sr-item{
+    display:flex; align-items:center; gap:8px;
+    padding:9px 14px; cursor:pointer;
+    border-bottom:1px solid rgba(255,255,255,.04);
+    transition:background .1s;
+  }
+  .sr-item:hover{ background:var(--bg3); }
+  .sr-sym{ font-weight:700; color:#fff; min-width:90px; font-size:12px; }
+  .sr-name{ color:var(--text2); font-size:11px; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sr-badge{ background:rgba(41,98,255,.2); color:#2962ff; border-radius:3px; padding:1px 5px; font-size:10px; font-weight:600; }
+  .sr-section{ padding:8px 14px 5px; color:var(--text2); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
+  .sr-more{ padding:10px 14px; color:var(--text2); font-size:11px; text-align:center; }
+  .sr-loading, .sr-empty, .sr-err{ padding:14px; color:var(--text2); font-size:12px; text-align:center; }
+  .sr-err{ color:var(--red); }
+
+  /* ── interval & indicator buttons ── */
+  .interval-btn{ background:transparent; border:none; color:var(--text2); padding:3px 7px; border-radius:3px; cursor:pointer; font-size:12px; font-weight:500; }
+  .interval-btn:hover,.interval-btn.active{ background:var(--bg3); color:#fff; }
+  .ind-btn{ background:transparent; border:1px solid var(--border); color:var(--text2); padding:3px 8px; border-radius:3px; cursor:pointer; font-size:11px; }
+  .ind-btn:hover{ color:#fff; border-color:var(--text2); }
+  .ind-btn.on{ color:var(--green); border-color:var(--green); }
+  .ind-btn.off{ color:var(--text2); border-color:var(--border); opacity:.5; }
+  #btn-indicators{ color:var(--green); border-color:var(--green); }
+  #btn-tradeai{ color:#4da3ff; border-color:#4da3ff; }
+
+  .topbar-spacer{ flex:1; }
+  .topbar-menu{ background:transparent; border:1px solid transparent; color:var(--text2); padding:3px 8px; border-radius:3px; font-size:11px; cursor:pointer; }
+  .topbar-menu:hover{ color:#fff; background:var(--bg3); border-color:var(--border); }
+  #workspace{ min-height:0; display:grid; grid-template-columns:50px minmax(0,1fr) 44px; background:var(--bg); }
+  #left-toolbar{ min-width:0; border-right:1px solid var(--border); background:#171b26; display:flex; justify-content:center; overflow:hidden; }
+  #chart-area{ position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+  #right-sidebar{ border-left:1px solid var(--border); background:#171b26; display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:10px; color:var(--text2); }
+  .right-tool{ width:30px; height:30px; display:grid; place-items:center; border-radius:6px; border:1px solid transparent; color:var(--text2); }
+  .right-tool svg{ width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8; }
+  .right-tool:hover{ background:var(--bg3); color:#fff; border-color:var(--border); }
+
+  #active-tool-name{ color:var(--text2); font-size:11px; font-weight:600; padding:2px 8px; border:1px solid var(--border); border-radius:3px; min-width:96px; text-align:center; }
+  #draw-toolbar{
+    position:relative; z-index:80; display:flex; flex-direction:column; align-items:center; gap:3px;
+    width:40px; height:100%; background:transparent; border:none; border-radius:0; padding:7px 4px; overflow-y:auto; overflow-x:visible;
+  }
+  #draw-toolbar::-webkit-scrollbar{ width:0; }
+  .tool-group-sep{ width:26px; height:1px; background:rgba(120,123,134,.28); margin:5px 0; }
+  .draw-btn{
+    position:relative; width:32px; height:32px; display:grid; place-items:center; background:transparent;
+    border:1px solid transparent; color:#aeb4c4; border-radius:6px; cursor:pointer; padding:0;
+    transition:background .12s ease,border-color .12s ease,color .12s ease,box-shadow .12s ease,transform .12s ease;
+  }
+  .draw-btn svg{ width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
+  .draw-btn:hover{ color:#fff; background:rgba(42,46,57,.98); border-color:#4b5568; transform:translateX(1px); }
+  .draw-btn.active{ color:#fff; background:rgba(41,98,255,.22); border-color:#2962ff; box-shadow:0 0 0 1px rgba(41,98,255,.16),0 0 12px rgba(41,98,255,.24); }
+  .draw-btn.disabled{ opacity:.45; cursor:not-allowed; }
+  .draw-btn.disabled:hover{ transform:none; border-color:transparent; background:transparent; color:#aeb4c4; }
+  .draw-btn::after{
+    content:attr(data-label); position:absolute; left:42px; top:50%; transform:translateY(-50%); white-space:nowrap;
+    background:#1f2430; color:#fff; border:1px solid var(--border); border-radius:4px; padding:5px 7px; font-size:11px;
+    opacity:0; pointer-events:none; transition:opacity .1s ease; box-shadow:0 6px 18px rgba(0,0,0,.35);
+  }
+  .draw-btn:hover::after{ opacity:1; }
+  #trend-menu{
+    position:fixed; left:52px; top:72px; width:270px; max-height:78vh; overflow:auto; display:none; z-index:200;
+    background:rgba(30,34,45,.98); border:1px solid var(--border); border-radius:6px; padding:8px;
+    box-shadow:0 10px 28px rgba(0,0,0,.45);
+  }
+  #trend-menu.visible{ display:block; }
+  .trend-section{ color:var(--text2); font-size:10px; font-weight:700; letter-spacing:.6px; padding:8px 8px 5px; text-transform:uppercase; }
+  .trend-item{ padding:8px; border-radius:4px; color:var(--text); cursor:pointer; font-size:13px; display:flex; justify-content:space-between; gap:10px; }
+  .trend-item:hover,.trend-item.active{ background:var(--bg3); color:#fff; }
+
+  /* ── price info ── */
+  #price-info{ margin-left:auto; display:flex; align-items:center; gap:10px; }
+  .price-ltp{ font-size:16px; font-weight:700; color:#fff; }
+  .price-chg{ font-size:12px; font-weight:600; }
+  .price-chg.up{ color:var(--green); } .price-chg.down{ color:var(--red); }
+  #conn-dot{ width:8px; height:8px; border-radius:50%; background:var(--text2); transition:background .3s; }
+  #conn-dot.live{ background:var(--green); box-shadow:0 0 6px var(--green); }
+  #conn-dot.error{ background:var(--red); }
+
+  /* ── charts ── */
+  #charts-wrap{ flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; position:relative; }
+  .pane{ position:relative; width:100%; min-height:0; overflow:hidden; }
+  #chart-main,#chart-rsi,#chart-macd{ width:100%; height:100%; }
+  #pane-main{ flex:1 1 auto; }
+  #pane-rsi,#pane-macd{ border-top:1px solid var(--border); }
+  #pane-rsi.hidden-pane,#pane-macd.hidden-pane{ display:none; }
+  #pane-rsi.collapsed,#pane-macd.collapsed{ overflow:hidden; }
+  #pane-rsi.collapsed #chart-rsi,#pane-macd.collapsed #chart-macd{ display:none; }
+  .pane-splitter{ height:5px; flex:0 0 5px; cursor:row-resize; background:var(--border); opacity:.35; display:none; z-index:20; }
+  .pane-splitter.visible{ display:block; }
+  .pane-splitter:hover,.pane-splitter.dragging{ opacity:.95; background:#2962ff; }
+  #draw-layer{ position:absolute; inset:0; z-index:12; pointer-events:none; }
+  #draw-layer.drawing{ pointer-events:auto; cursor:crosshair; }
+  .draw-shape{ vector-effect:non-scaling-stroke; pointer-events:stroke; cursor:pointer; }
+  .hit-shape{ opacity:0; pointer-events:stroke; }
+  .draw-shape.fill-hit{ pointer-events:all; }
+  .draw-shape.selected{ filter:drop-shadow(0 0 3px #4da3ff); }
+  .draw-shape.hovered{ filter:drop-shadow(0 0 2px #9ccaff); }
+  .draw-label{ font-size:12px; fill:#d1d4dc; user-select:none; pointer-events:all; cursor:text; }
+  .draw-handle{ fill:#4da3ff; stroke:#fff; stroke-width:1.2; cursor:pointer; pointer-events:all; }
+  .draw-handle.center{ fill:#f7c948; }
+  #draw-context,#object-tree{
+    position:absolute; z-index:120; background:rgba(30,34,45,.96); border:1px solid var(--border);
+    border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,.35); color:var(--text); font-size:12px;
+  }
+  #draw-context{ display:none; min-width:130px; padding:4px; }
+  .ctx-item,.obj-row{ padding:6px 8px; cursor:pointer; border-radius:4px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .ctx-item:hover,.obj-row:hover,.obj-row.active{ background:var(--bg3); color:#fff; }
+  #object-tree{ top:96px; right:12px; width:185px; max-height:45vh; overflow:auto; padding:6px; display:none; }
+  #object-tree .tree-title{ color:var(--text2); font-size:11px; font-weight:700; margin:2px 4px 6px; }
+  #text-editor{
+    position:absolute; z-index:130; display:none; min-width:40px; min-height:20px; padding:4px 6px;
+    color:#fff; background:rgba(19,23,34,.92); border:1px solid #4da3ff; outline:none; resize:none;
+    font-size:12px; line-height:18px; overflow:hidden;
+  }
+  .pane-label{ position:absolute; top:3px; left:8px; right:8px; height:18px; z-index:5; font-size:10px; color:var(--text2); font-weight:600; letter-spacing:.5px; display:flex; align-items:center; gap:6px; pointer-events:auto; }
+  .pane-title{ pointer-events:none; }
+  .pane-actions{ margin-left:auto; display:flex; gap:4px; }
+  .pane-action{ width:18px; height:16px; border:1px solid transparent; border-radius:3px; background:transparent; color:var(--text2); font-size:10px; line-height:14px; cursor:pointer; }
+  .pane-action:hover{ border-color:var(--border); color:#fff; background:var(--bg3); }
+
+  /* legend */
+  #legend{ position:absolute; top:6px; left:8px; z-index:10; font-size:11px; line-height:1.8; pointer-events:none; }
+  .leg-row{ display:flex; gap:5px; align-items:center; }
+  .leg-dash{ width:12px; height:2px; border-radius:1px; }
+  #indicator-legends{ margin-top:2px; min-width:330px; pointer-events:auto; }
+  .indicator-status-row{ position:relative; display:grid; grid-template-columns:112px 1fr auto; align-items:center; gap:8px; min-height:22px; padding:1px 4px; border-radius:4px; color:var(--text); }
+  .indicator-status-row:hover{ background:rgba(42,46,57,.86); }
+  .indicator-status-name{ color:#d1d4dc; font-weight:600; white-space:nowrap; }
+  .indicator-status-values{ display:flex; align-items:center; gap:8px; min-width:0; white-space:nowrap; }
+  .indicator-status-actions{ display:none; gap:3px; }
+  .indicator-status-row:hover .indicator-status-actions{ display:flex; }
+  .indicator-action{ width:20px; height:18px; border:1px solid transparent; border-radius:4px; background:transparent; color:var(--text2); display:grid; place-items:center; cursor:pointer; padding:0; }
+  .indicator-action:hover{ background:var(--bg3); border-color:var(--border); color:#fff; }
+  .indicator-action svg{ width:13px; height:13px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  #indicator-settings-modal{ position:absolute; inset:0; z-index:180; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.28); }
+  #indicator-settings-modal.visible{ display:flex; }
+  .settings-dialog{ width:min(720px,92vw); max-height:82vh; background:#151923; border:1px solid var(--border); border-radius:8px; box-shadow:0 18px 60px rgba(0,0,0,.45); overflow:hidden; color:var(--text); }
+  .settings-head{ height:42px; display:flex; align-items:center; justify-content:space-between; padding:0 14px; border-bottom:1px solid var(--border); font-weight:700; }
+  .settings-close{ background:transparent; border:0; color:var(--text2); font-size:18px; cursor:pointer; }
+  .settings-tabs{ display:flex; gap:4px; padding:8px 12px 0; border-bottom:1px solid var(--border); }
+  .settings-tab{ padding:7px 12px; border:0; background:transparent; color:var(--text2); border-bottom:2px solid transparent; cursor:pointer; }
+  .settings-tab.active{ color:#fff; border-color:#2962ff; }
+  .settings-body{ padding:14px; overflow:auto; max-height:calc(82vh - 96px); }
+  .settings-section{ margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid rgba(42,46,57,.55); }
+  .settings-section:last-child{ border-bottom:0; }
+  .settings-section-title{ color:#fff; font-size:12px; font-weight:700; margin-bottom:9px; text-transform:uppercase; letter-spacing:.05em; }
+  .settings-grid{ display:grid; grid-template-columns:220px 1fr; gap:9px 14px; align-items:center; }
+  .settings-grid label{ color:var(--text2); font-size:12px; }
+  .settings-grid input[type="number"],.settings-grid select{ width:100%; background:#0f131c; border:1px solid var(--border); color:#fff; border-radius:4px; padding:6px 8px; }
+  .settings-grid input[type="color"]{ width:42px; height:24px; padding:0; background:transparent; border:1px solid var(--border); border-radius:4px; }
+  .settings-inline{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .settings-foot{ height:46px; display:flex; justify-content:flex-end; align-items:center; gap:8px; padding:0 14px; border-top:1px solid var(--border); }
+  .settings-btn{ background:var(--bg3); border:1px solid var(--border); color:#fff; border-radius:4px; padding:7px 14px; cursor:pointer; }
+  .settings-btn.primary{ background:#2962ff; border-color:#2962ff; }
+  #candle-tooltip{
+    position:absolute; top:70px; left:10px; z-index:11; min-width:250px; padding:6px 8px;
+    background:rgba(19,23,34,.88); border:1px solid rgba(42,46,57,.75); border-radius:4px;
+    color:#fff; font-size:11px; line-height:1.7; pointer-events:none; box-shadow:0 4px 14px rgba(0,0,0,.22);
+  }
+  .ct-date{ color:var(--text); font-weight:700; margin-bottom:2px; }
+  .ct-row{ display:flex; gap:10px; flex-wrap:wrap; }
+  .ct-label{ color:#fff; font-weight:700; margin-right:3px; }
+  .ct-value.neutral{ color:#d1d4dc; }
+  .ct-value.up{ color:var(--green); }
+  .ct-value.down{ color:var(--red); }
+  #tradeai-tooltip{
+    position:absolute; z-index:30; display:none; min-width:190px; padding:8px 10px;
+    background:rgba(19,23,34,.96); border:1px solid rgba(77,163,255,.35); border-radius:4px;
+    color:#d1d4dc; font-size:11px; line-height:1.55; pointer-events:none; box-shadow:0 8px 22px rgba(0,0,0,.32);
+  }
+  .tai-title{ color:#fff; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+  .tai-price{ color:#4da3ff; font-size:14px; font-weight:800; margin-bottom:4px; }
+  .tai-row{ display:flex; justify-content:space-between; gap:18px; }
+  .tai-row span{ color:var(--text2); }
+  .tai-row b{ color:#fff; font-weight:700; }
+
+  #bottom-timebar{ height:34px; background:var(--bg); border-top:1px solid var(--border); display:flex; align-items:center; justify-content:center; gap:14px; color:var(--text2); }
+  .range-btn{ background:transparent; color:var(--text2); border:1px solid transparent; border-radius:4px; padding:4px 8px; font-size:12px; cursor:not-allowed; opacity:.75; }
+  .range-btn.active{ color:#fff; border-color:var(--border); background:var(--bg2); }
+
+  /* statusbar */
+  #statusbar{ height:24px; background:var(--bg2); border-top:1px solid var(--border); display:grid; grid-template-columns:minmax(190px,1fr) minmax(360px,2fr) minmax(250px,1fr); align-items:center; padding:0 10px; gap:12px; color:var(--text2); font-size:10px; }
+  #status-left,#status-center,#status-right{ display:flex; align-items:center; gap:10px; min-width:0; white-space:nowrap; overflow:hidden; }
+  #status-center{ justify-content:center; }
+  #status-right{ justify-content:flex-end; }
+  .status-chip{ color:var(--text); }
+  .status-chip.up{ color:var(--green); }
+  .status-chip.down{ color:var(--red); }
+  .v-o{color:var(--text)} .v-h{color:var(--green)} .v-l{color:var(--red)} .v-c{color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <span class="logo">TradingAI</span>
+  <div class="sep"></div>
+
+  <!-- Symbol badge + search dropdown -->
+  <div style="position:relative">
+    <div id="sym-badge">SBIN - NSE <span class="arrow">v</span></div>
+    <div id="search-box">
+      <input id="search-input" type="text" placeholder="Search symbol... e.g. RELIANCE, NIFTY, TCS" autocomplete="off" spellcheck="false">
+      <div id="search-results"></div>
+    </div>
+  </div>
+
+  <div class="sep"></div>
+  <button class="interval-btn active" data-tf="ONE_MINUTE">1m</button>
+  <button class="interval-btn" data-tf="THREE_MINUTE">3m</button>
+  <button class="interval-btn" data-tf="FIVE_MINUTE">5m</button>
+  <button class="interval-btn" data-tf="FIFTEEN_MINUTE">15m</button>
+  <button class="interval-btn" data-tf="ONE_HOUR">1h</button>
+  <button class="interval-btn" data-tf="ONE_DAY">1D</button>
+  <div class="sep"></div>
+  <div style="position:relative">
+    <button class="ind-btn" id="btn-indicators">Indicators</button>
+    <button class="ind-btn" id="btn-tradeai">TradeAI</button>
+    <div id="indicator-box">
+      <input id="indicator-search" placeholder="Search indicator" autocomplete="off" spellcheck="false">
+      <div id="indicator-list"></div>
+    </div>
+  </div>
+  <span id="active-tool-name">Crosshair</span>
+  <button class="topbar-menu">Asia/Kolkata</button>
+  <button class="topbar-menu">Layout</button>
+  <button class="topbar-menu">Settings</button>
+  <div class="topbar-spacer"></div>
+  <button class="topbar-menu">User</button>
+
+  <div id="price-info">
+    <span class="price-ltp" id="ltp">--</span>
+    <span class="price-chg" id="chg">--</span>
+    <div id="conn-dot"></div>
+  </div>
+</div>
+
+<div id="workspace">
+<aside id="left-toolbar">
+<div id="draw-toolbar">
+  <button class="draw-btn" data-tool="pointer" data-label="Pointer" title="Pointer (V)"><svg viewBox="0 0 24 24"><path d="M6 3l11 8-5 1.2 3.4 6.1-2.5 1.4-3.3-6L6 17z"/></svg></button>
+  <button class="draw-btn" data-tool="hand" data-label="Hand" title="Hand (H)"><svg viewBox="0 0 24 24"><path d="M8 12V6a2 2 0 0 1 4 0v5"/><path d="M12 11V5a2 2 0 0 1 4 0v7"/><path d="M16 12V7a2 2 0 0 1 4 0v7c0 4-2.6 7-7 7h-1.5c-2.1 0-3.7-.8-5-2.4L3.8 15a2 2 0 0 1 2.9-2.7L8 13.6"/></svg></button>
+  <button class="draw-btn active" data-tool="crosshair" data-label="Crosshair" title="Crosshair"><svg viewBox="0 0 24 24"><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+  <button class="draw-btn" data-tool="trendline" data-label="Trend Line" title="Trend Line"><svg viewBox="0 0 24 24"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg></button>
+  <button class="draw-btn" data-tool="horizontal" data-label="Horizontal Line" title="Horizontal Line"><svg viewBox="0 0 24 24"><path d="M4 12h16"/><circle cx="9" cy="12" r="2"/></svg></button>
+  <button class="draw-btn" data-tool="vertical" data-label="Vertical Line" title="Vertical Line"><svg viewBox="0 0 24 24"><path d="M12 4v16"/><circle cx="12" cy="12" r="2"/></svg></button>
+  <button class="draw-btn" data-tool="ray" data-label="Ray" title="Ray"><svg viewBox="0 0 24 24"><path d="M5 19L20 4"/><circle cx="5" cy="19" r="2"/><path d="M16 4h4v4"/></svg></button>
+  <button class="draw-btn" data-tool="extendedline" data-label="Extended Line" title="Extended Line"><svg viewBox="0 0 24 24"><path d="M3 21L21 3"/><circle cx="9" cy="15" r="2"/><circle cx="15" cy="9" r="2"/></svg></button>
+  <button class="draw-btn" data-tool="arrow" data-label="Arrow" title="Arrow"><svg viewBox="0 0 24 24"><path d="M4 18L18 6"/><path d="M13 5h6v6"/></svg></button>
+  <button class="draw-btn" data-tool="parallelchannel" data-label="Parallel Channel" title="Parallel Channel"><svg viewBox="0 0 24 24"><path d="M6 17L18 11M6 12L18 6"/><path d="M7 12l-1 5M18 6v5"/></svg></button>
+  <div class="tool-group-sep"></div>
+  <button class="draw-btn" data-tool="rectangle" data-label="Rectangle" title="Rectangle"><svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="1"/></svg></button>
+  <button class="draw-btn disabled" data-tool="circle" data-label="Circle" title="Circle"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg></button>
+  <div class="tool-group-sep"></div>
+  <button class="draw-btn" data-tool="fib" data-label="Fib Retracement" title="Fib Retracement"><svg viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M8 6h10M8 9h7M8 12h10M8 15h6M8 18h9"/></svg></button>
+  <button class="draw-btn disabled" data-tool="fibextension" data-label="Fib Extension" title="Fib Extension"><svg viewBox="0 0 24 24"><path d="M5 18L19 6"/><path d="M8 7h8M6 11h11M4 15h13M3 19h15"/></svg></button>
+  <div class="tool-group-sep"></div>
+  <button class="draw-btn" data-tool="text" data-label="Text" title="Text"><svg viewBox="0 0 24 24"><path d="M5 6h14M12 6v13M9 19h6"/></svg></button>
+  <button class="draw-btn disabled" data-tool="note" data-label="Note" title="Note"><svg viewBox="0 0 24 24"><path d="M6 5h9l3 3v11H6z"/><path d="M15 5v4h4M9 12h6M9 15h5"/></svg></button>
+  <button class="draw-btn disabled" data-tool="emoji" data-label="Emoji" title="Emoji"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9 10h.01M15 10h.01M8.5 14c1.8 2 5.2 2 7 0"/></svg></button>
+  <div class="tool-group-sep"></div>
+  <button class="draw-btn disabled" data-tool="measure" data-label="Measure Tool" title="Measure Tool"><svg viewBox="0 0 24 24"><path d="M4 17L17 4l3 3L7 20z"/><path d="M9 15l-2-2M12 12l-2-2M15 9l-2-2"/></svg></button>
+  <button class="draw-btn disabled" data-tool="magnet" data-label="Magnet" title="Magnet"><svg viewBox="0 0 24 24"><path d="M7 5v7a5 5 0 0 0 10 0V5"/><path d="M7 5h4M13 5h4M7 9h4M13 9h4"/></svg></button>
+  <button class="draw-btn disabled" data-tool="zoom" data-label="Zoom" title="Zoom"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M10 7v6M7 10h6"/></svg></button>
+  <div id="trend-menu">
+    <div class="trend-section">Lines</div>
+    <div class="trend-item" data-tool="trendline">Trend Line <span>Alt+T</span></div>
+    <div class="trend-item" data-tool="ray">Ray</div>
+    <div class="trend-item" data-tool="infoline">Info Line</div>
+    <div class="trend-item" data-tool="extendedline">Extended Line</div>
+    <div class="trend-item" data-tool="trendangle">Trend Angle</div>
+    <div class="trend-item" data-tool="horizontal">Horizontal Line <span>Alt+H</span></div>
+    <div class="trend-item" data-tool="horizontalray">Horizontal Ray <span>Alt+J</span></div>
+    <div class="trend-item" data-tool="vertical">Vertical Line <span>Alt+V</span></div>
+    <div class="trend-item" data-tool="crossline">Cross Line <span>Alt+C</span></div>
+    <div class="trend-section">Channels</div>
+    <div class="trend-item" data-tool="parallelchannel">Parallel Channel</div>
+    <div class="trend-item" data-tool="regressiontrend">Regression Trend</div>
+    <div class="trend-item" data-tool="flattopbottom">Flat Top / Bottom</div>
+    <div class="trend-item" data-tool="disjointchannel">Disjoint Channel</div>
+    <div class="trend-section">Pitchforks</div>
+    <div class="trend-item" data-tool="pitchfork">Pitchfork</div>
+    <div class="trend-item" data-tool="schiffpitchfork">Schiff Pitchfork</div>
+    <div class="trend-item" data-tool="modifiedschiffpitchfork">Modified Schiff Pitchfork</div>
+    <div class="trend-item" data-tool="insidepitchfork">Inside Pitchfork</div>
+  </div>
+</div>
+</aside>
+<main id="chart-area">
+<div id="draw-context"></div>
+<div id="object-tree"><div class="tree-title">Objects</div><div id="object-list"></div></div>
+<div id="text-editor" contenteditable="true"></div>
+<div id="indicator-settings-modal"></div>
+
+<div id="charts-wrap">
+  <div id="legend">
+    <div id="indicator-legends"></div>
+  </div>
+  <div id="candle-tooltip"></div>
+  <div id="tradeai-tooltip"></div>
+  <div class="pane" id="pane-main"><div id="chart-main"></div><svg id="draw-layer"></svg></div>
+  <div class="pane-splitter" id="split-rsi" data-pane="rsi"></div>
+  <div class="pane" id="pane-rsi"><div class="pane-label"><span class="pane-title">RSI (14)</span><span class="pane-actions"><button class="pane-action" data-pane="rsi" data-action="collapse">v</button><button class="pane-action" data-pane="rsi" data-action="hide">x</button><button class="pane-action" data-pane="rsi" data-action="settings">...</button></span></div><div id="chart-rsi"></div></div>
+  <div class="pane-splitter" id="split-macd" data-pane="macd"></div>
+  <div class="pane" id="pane-macd"><div class="pane-label"><span class="pane-title">MACD (12, 26, 9)</span><span class="pane-actions"><button class="pane-action" data-pane="macd" data-action="collapse">v</button><button class="pane-action" data-pane="macd" data-action="hide">x</button><button class="pane-action" data-pane="macd" data-action="settings">...</button></span></div><div id="chart-macd"></div></div>
+</div>
+</main>
+<aside id="right-sidebar">
+  <div class="right-tool" title="Watchlist"><svg viewBox="0 0 24 24"><path d="M6 6h12M6 12h12M6 18h8"/></svg></div>
+  <div class="right-tool" title="Alerts"><svg viewBox="0 0 24 24"><path d="M12 4a6 6 0 0 0-6 6v4l-2 3h16l-2-3v-4a6 6 0 0 0-6-6zM10 20h4"/></svg></div>
+  <div class="right-tool" title="Orders"><svg viewBox="0 0 24 24"><path d="M7 5h10v14H7zM10 9h4M10 13h4"/></svg></div>
+  <div class="right-tool" title="Scanner"><svg viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/></svg></div>
+  <div class="right-tool" title="AI Signals"><svg viewBox="0 0 24 24"><path d="M12 3l2.4 5.2L20 10l-5.6 1.8L12 17l-2.4-5.2L4 10l5.6-1.8z"/></svg></div>
+</aside>
+</div>
+
+<div id="bottom-timebar">
+  <button class="range-btn active">1D</button>
+  <button class="range-btn">5D</button>
+  <button class="range-btn">1M</button>
+  <button class="range-btn">3M</button>
+  <button class="range-btn">6M</button>
+  <button class="range-btn">YTD</button>
+  <button class="range-btn">1Y</button>
+  <button class="range-btn">5Y</button>
+  <button class="range-btn">ALL</button>
+</div>
+
+<div id="statusbar">
+  <div id="status-left"><span id="status-symbol">SBIN</span><span id="status-exchange">NSE</span><span id="status-tf">1m</span><span id="status-count">0 candles</span></div>
+  <div id="status-center">O <span class="v-o" id="s-o">--</span> H <span class="v-h" id="s-h">--</span> L <span class="v-l" id="s-l">--</span> C <span class="v-c" id="s-c">--</span><span id="status-change">--</span></div>
+  <div id="status-right"><span id="status-zone">Asia/Kolkata</span><span id="status-session">Market Closed</span><span id="status-feed">Disconnected</span><span id="status-txt">Initialising...</span></div>
+</div>
+
+<script src="app.js?v=20260615-15"></script>
+</body>
+</html>

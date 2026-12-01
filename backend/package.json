@@ -1,0 +1,23 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "check": "node --check server.js && node --check smartapi.js && node --check candleBuilder.js && node --check services/websocket.js && node --check services/symbolMaster.js && node --check app.js",
+    "test": "npm run check",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "axios": "^1.17.0",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "otplib": "^12.0.1",
+    "smartapi-javascript": "^1.0.27",
+    "ws": "^8.21.0"
+  }
+}

@@ -1,0 +1,17 @@
+# Environment variables (SECURITY - DO NOT REMOVE)
+.env
+.env.*
+!.env.example
+
+# Node dependencies
+node_modules/
+
+# Logs
+*.log
+logs/
+
+# Local data & temp files
+data/*.json
+!data/.gitkeep
+.DS_Store
+Thumbs.db
